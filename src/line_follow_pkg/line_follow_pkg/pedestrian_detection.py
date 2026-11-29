@@ -1,5 +1,5 @@
-"""Pedestrian detection: finds the jean-blue pants and tells when the pedestrian
-has left the frame to the left or to the right."""
+# pedestrian detection: finds the jean-blue pants and tells when the pedestrian
+# has left the frame to the left or to the right.
 import cv2
 import numpy as np
  
@@ -8,7 +8,7 @@ JEAN_HIGH = (130, 255, 200)
  
  
 def blue_mask(frame):
-    """frame: RGB image from the front camera. Returns the cleaned jean-blue mask (mono8)."""
+    # frame: RGB image from the front camera. returns the cleaned jean-blue mask (mono8).
     hsv = cv2.cvtColor(frame, cv2.COLOR_RGB2HSV)
     mask = cv2.inRange(hsv, JEAN_LOW, JEAN_HIGH)
  
@@ -19,7 +19,7 @@ def blue_mask(frame):
  
  
 def find_pedestrian(mask, min_area=300):
-    # Returns (x_min, x_max, cx, y_min, y_max) of the largest blue blob, or None if no blob is found.
+    # returns (x_min, x_max, cx, y_min, y_max) of the largest blue blob, or None if no blob is found.
     contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     contours = [c for c in contours if cv2.contourArea(c) >= min_area]
     if not contours:
@@ -35,7 +35,7 @@ def detect_pedestrian(frame, min_area=300):
  
  
 def draw_debug(frame, mask, det, label=''):
-    ## Returns an RGB debug image: blue pixels tinted, green box around the pedestrian.
+    # returns an RGB debug image: blue pixels tinted, green box around the pedestrian.
     debug = frame.copy()
     debug[mask > 0] = (0.5 * debug[mask > 0] + 0.5 * np.array([0, 0, 255])).astype(np.uint8)
  
@@ -52,12 +52,10 @@ def draw_debug(frame, mask, det, label=''):
  
  
 class PedestrianTracker:
-    """Call update(det, width) on every front-camera frame while waiting.
- 
-    det is the result of find_pedestrian(). Returns None while the pedestrian is still
-    around (or hasn't been seen yet), and 'left' or 'right' once the pedestrian has
-    walked out of that side of the frame.
-    """
+    # Call update(det, width) on every front-camera frame while waiting.
+    # det is the result of find_pedestrian(). Returns None while the pedestrian is still
+    # around (or hasn't been seen yet), and 'left' or 'right' once the pedestrian has
+    # walked out of that side of the frame.
  
     def __init__(self, edge_margin=8, missing_frames=5):
         self.edge_margin = edge_margin        # px from the image border that counts as at the edge
@@ -67,7 +65,7 @@ class PedestrianTracker:
     def reset(self):
         self.seen = False
         self.missing = 0
-        self.last_box = None   # (x_min, x_max, cx, ...) from the last frame it was visible
+        self.last_box = None   # coords from the last frame it was visible
  
     def update(self, det, width):
         if det is not None:
@@ -92,6 +90,5 @@ class PedestrianTracker:
             side = 'right'
  
         # if it vanished mid-frame (noise/occlusion), don't count it as an exit:
-        # forget it and keep waiting for a proper detection.
         self.reset()
         return side
