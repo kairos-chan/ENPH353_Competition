@@ -1,3 +1,4 @@
+import os
 import rclpy
 import cv2
 import numpy as np
@@ -16,6 +17,7 @@ from line_follow_pkg.pedestrian_detection import (
     PedestrianTracker, blue_mask, find_pedestrian, draw_debug)
 from line_follow_pkg.motion_detection import CarPassTracker
 from line_follow_pkg.desert_line_detection import line_mask
+from line_follow_pkg.frame_detection import PhotoTaker
 
 # states
 GO = 'GO'        # normal line following
@@ -79,6 +81,11 @@ MIN_SPEED = 0.05             # slowest forward speed, used when the error is lar
 SPEED_DROP_FRAC = 1.0        # how much of BASE_SPEED is lost at full error 
 KP = 5.0                     # steering gain (regular)
 
+# clueboard photos
+CLUE_PHOTOS_PER_BOARD = 5    # photos taken of each clueboard
+CLUE_PHOTO_EVERY = 5         # take one photo every this many camera frames while the blue border is in view
+CLUE_PHOTO_STATES = (GO, TURN, APPROACH, CENTRE, FORWARD)  # states where photos are taken (add STOP, WAIT, DONE to also take them while stopped)
+
 
 class LineFollower(Node):
     def __init__(self):
@@ -111,12 +118,34 @@ class LineFollower(Node):
         self.final_follow = False       # True from the second pink line on: HSV line following at FINAL_BASE_SPEED / FINAL_KP
         self.centre_frames = 0          # consecutive line camera frames with the pink line centred
 
+        # clueboard photo takers (back left & back right cameras). Photos are saved to left and right
+        self.clue_photos_left = PhotoTaker(
+            n=CLUE_PHOTOS_PER_BOARD,
+            every=CLUE_PHOTO_EVERY,
+            save_dir=os.path.expanduser("~/clue_photos/back_left"),
+        )
+        self.clue_photos_right = PhotoTaker(
+            n=CLUE_PHOTOS_PER_BOARD,
+            every=CLUE_PHOTO_EVERY,
+            save_dir=os.path.expanduser("~/clue_photos/back_right"),
+        )
+        self.latest_clue_photos = []    #for NN
+        self.get_logger().info(
+            f'Clue photos will be saved to {self.clue_photos_left.save_dir} and {self.clue_photos_right.save_dir}'
+        )
+
         # simulation clock subscription
         self.clock_sub = self.create_subscription(Clock, '/clock', self.clock_callback, 10)
 
         # camera image subscription
         self.image_sub = self.create_subscription(Image,'/line_camera/image_raw', self.callback1, 1)
         self.front_sub = self.create_subscription(Image,'/camera/image_raw', self.front_callback, 1)
+        self.back_left_sub = self.create_subscription(
+            Image, '/back_left_camera/image_raw', self.back_left_callback, 1
+        )
+        self.back_right_sub = self.create_subscription(
+            Image, '/back_right_camera/image_raw', self.back_right_callback, 1
+        )
 
         # velocity command publisher
         self.cmd_vel_pub = self.create_publisher(Twist, '/cmd_vel', 1)
@@ -166,6 +195,25 @@ class LineFollower(Node):
         self.stop_reason = reason
         self.get_logger().info(f'Stopping for: {reason}')
         self.set_state(STOP)
+
+    def _process_clue_camera(self, msg, taker, camera_name):
+        if self.state not in CLUE_PHOTO_STATES:
+            return
+        frame = self.bridge.imgmsg_to_cv2(msg, desired_encoding='rgb8')
+        bgr = cv2.cvtColor(frame, cv2.COLOR_RGB2BGR)
+        photos = taker.update(bgr)
+        if photos:
+            self.latest_clue_photos = photos
+            self.get_logger().info(
+                f'Captured {len(photos)} photos of clueboard {taker.board_id - 1} ({camera_name})'
+            )
+            # later: run the warp + NN on self.latest_clue_photos here
+
+    def back_left_callback(self, msg):
+        self._process_clue_camera(msg, self.clue_photos_left, 'back_left')
+
+    def back_right_callback(self, msg):
+        self._process_clue_camera(msg, self.clue_photos_right, 'back_right')
 
     def front_callback(self, msg):
         frame = self.bridge.imgmsg_to_cv2(msg, desired_encoding='rgb8')
