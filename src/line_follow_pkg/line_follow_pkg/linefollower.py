@@ -3,9 +3,11 @@ import rclpy
 import cv2
 import numpy as np
 
+from concurrent.futures import ThreadPoolExecutor
 from rclpy.node import Node
 from geometry_msgs.msg import Twist
 from sensor_msgs.msg import Image
+from std_msgs.msg import String
 from rosgraph_msgs.msg import Clock
 from cv_bridge import CvBridge
 
@@ -18,6 +20,7 @@ from line_follow_pkg.pedestrian_detection import (
 from line_follow_pkg.motion_detection import CarPassTracker
 from line_follow_pkg.desert_line_detection import line_mask
 from line_follow_pkg.frame_detection import PhotoTaker
+from line_follow_pkg.score_publisher import ClueClassifier
 
 # states
 GO = 'GO'        # normal line following
@@ -83,8 +86,11 @@ KP = 5.0                     # steering gain (regular)
 
 # clueboard photos
 CLUE_PHOTOS_PER_BOARD = 5    # photos taken of each clueboard
-CLUE_PHOTO_EVERY = 5         # take one photo every this many camera frames while the blue border is in view
+CLUE_PHOTO_EVERY = 3         # take one photo every this many camera frames while the blue border is in view
 CLUE_PHOTO_STATES = (GO, TURN, APPROACH, CENTRE, FORWARD)  # states where photos are taken (add STOP, WAIT, DONE to also take them while stopped)
+
+# neural network that reads the clueboard letters
+MODEL_PATH = "/home/fizzer/Downloads/hjv1.keras"
 
 
 class LineFollower(Node):
@@ -133,6 +139,11 @@ class LineFollower(Node):
         self.get_logger().info(
             f'Clue photos will be saved to {self.clue_photos_left.save_dir} and {self.clue_photos_right.save_dir}'
         )
+
+        #clueboard reader (neural network) and the /score_tracker publisher
+        self.score_publisher = ClueClassifier(MODEL_PATH)
+        self.score_pub = self.create_publisher(String, '/score_tracker', 10)
+        self.clue_executor = ThreadPoolExecutor(max_workers=1)
 
         # simulation clock subscription
         self.clock_sub = self.create_subscription(Clock, '/clock', self.clock_callback, 10)
@@ -207,7 +218,22 @@ class LineFollower(Node):
             self.get_logger().info(
                 f'Captured {len(photos)} photos of clueboard {taker.board_id - 1} ({camera_name})'
             )
-            # later: run the warp + NN on self.latest_clue_photos here
+            # read the board on a worker thread so the camera callbacks aren't blocked
+            self.clue_executor.submit(self._classify_and_publish, list(photos))
+
+    def _classify_and_publish(self, photos):
+        try:
+            text = self.score_publisher.read_board(photos)
+        except Exception as e:
+            self.get_logger().error(f'Clue reading failed: {e}')
+            return
+        if text is None:
+            self.get_logger().info(self.score_publisher.last_status)
+            return
+        msg = String()
+        msg.data = text
+        self.score_pub.publish(msg)
+        self.get_logger().info(f'Published to /score_tracker: "{text}" ({self.score_publisher.last_status})')
 
     def back_left_callback(self, msg):
         self._process_clue_camera(msg, self.clue_photos_left, 'back_left')
