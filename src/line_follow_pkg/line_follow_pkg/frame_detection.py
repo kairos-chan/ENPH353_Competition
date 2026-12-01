@@ -2,7 +2,7 @@ import cv2 as cv
 import numpy as np
 import os
 
-BLUE_LO = (105, 40, 30)
+BLUE_LO = (105, 50, 30)
 BLUE_HI = (135, 255, 255)
 
 def blue_border_visible(frame, min_area_frac=0.02, edge_margin=4):

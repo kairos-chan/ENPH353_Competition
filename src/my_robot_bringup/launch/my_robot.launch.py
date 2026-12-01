@@ -90,6 +90,9 @@ def generate_launch_description():
 
     spawn_number = random.randint(0, 7)
 
+    # override
+    spawn_number = 0
+
     # Spawning in the robot
     gz_spawn_robot = Node(
         package='ros_gz_sim',

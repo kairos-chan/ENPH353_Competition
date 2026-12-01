@@ -41,14 +41,19 @@ def loadCrimesProfileCompetition(script_folder_path):
     alphanumerical = string.ascii_uppercase + string.digits + ' '
 
     n_signs = 8
+    key_list = ["SIZE", "CRIME", "PLACE", "WEAPON", 
+                "VICTIM", "TIME", "MOTIVE", "BANDIT",]
 
-    key_list = []
-    for i in range(0, n_signs):
-            word_length = random.randrange(3, 6, 1)
-            word = ""
-            for c in range(0, word_length):
-                word += random.choice(alphanumerical)
-            key_list.append(word)
+    # change this boolean during data collection
+    random_keys = False
+    if random_keys:
+        key_list = []
+        for i in range(0, n_signs):
+                word_length = random.randrange(3, 6, 1)
+                word = ""
+                for c in range(0, word_length):
+                    word += random.choice(alphanumerical)
+                key_list.append(word)
     
     value_list = []
     for i in range(0, n_signs):
