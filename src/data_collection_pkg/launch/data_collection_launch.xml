@@ -1,0 +1,4 @@
+<launch>
+    <node pkg="data_collection_pkg"
+exec="teleport_to_signs"/>
+</launch>

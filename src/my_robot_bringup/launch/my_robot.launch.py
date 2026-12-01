@@ -1,5 +1,6 @@
 import sys
 import random
+import numpy as np
 
 from pathlib import Path
 from ament_index_python.packages import get_package_share_directory, get_package_prefix
@@ -75,16 +76,30 @@ def generate_launch_description():
         }]
     )
 
+    robot_spawns = [[-5.5, -2.5, 0.1, 1.57], # spawn (0)
+                  [-5.6, 0.9, 0.1, 1.57], # Second sign (y-varying)
+                  [-4.5, 1.1, 0.1, 0], # Third sign (fixed)
+                  [-0.7, 1.0, 0.1, -1.57], # Fourth sign (y-varying)
+                  [-0.7, -2.2, 0.1, 1.57], # Fifth sign (y-varying)
+                  [2.8, -1.4, 0.1, 0], # Sixth sign (x-varying)
+                  [4.2, 2.5, 0.1, -3.14], # Seventh sign (fixed)
+                  [1.5, 1.5, 1.92, -3.14]] # Eigth sign (fixed)
+    sv = np.array([random.uniform(-0.1, 0.1), random.uniform(-0.1, 0.1), 0, random.uniform(-0.175, 0.175)])
+    spawn_variance_mat = np.stack([sv, sv, sv, sv, sv, sv, sv, sv])
+    robot_spawns = robot_spawns + spawn_variance_mat
+
+    spawn_number = random.randint(0, 7)
+
     # Spawning in the robot
     gz_spawn_robot = Node(
         package='ros_gz_sim',
         executable='create',
         output='screen',
         arguments=['-topic', 'robot_description',
-            '-x', '-5.5',  
-            '-y', '-2.5', 
-            '-z', '0.1',  
-            '-Y', '1.57']
+            '-x', str(robot_spawns[spawn_number][0]),  
+            '-y', str(robot_spawns[spawn_number][1]), 
+            '-z', str(robot_spawns[spawn_number][2]),  
+            '-Y', str(robot_spawns[spawn_number][3])]
     )
 
     # Spawning in the signs

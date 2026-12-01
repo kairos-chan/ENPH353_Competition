@@ -1,6 +1,8 @@
 import csv
 import cv2
 import numpy as np
+import string
+import random
 import requests
 import shutil
 
@@ -35,27 +37,26 @@ def loadCrimesProfileCompetition(script_folder_path):
                  place:value,motive:value,
                  weapon:value,bandit:value]
     '''
-    URL = "https://phas.ubc.ca/~miti/ENPH353/ENPH353Clues.csv"
 
-    print("Loading clues ...")
-    response = None
-    try:
-        response = requests.get(URL, timeout=2)
-        response.raise_for_status()
-    except requests.exceptions.RequestException as e:
-        # This will catch HTTPError, ConnectionError, Timeout, etc.
-        print(f"The request failed: {e}")
+    alphanumerical = string.ascii_uppercase + string.digits + ' '
 
-    if response is None:
-        print("Could not download clues. Using default clues!")
-        key_list = ["SIZE", "CRIME", "PLACE", "WEAPON", 
-                    "VICTIM", "TIME", "MOTIVE", "BANDIT",]
-        value_list = ["D 3", "D SPIN", "D HALLWAY", "D WHEEL",
-                      "D ELECTRONS", "D BIG BANG", "D NEGATIVITY", "D PROTON"]
-    else:
-        raw = response.text.split('\n')
-        key_list   = raw[0].split(',')
-        value_list = raw[1].split(',')
+    n_signs = 8
+
+    key_list = []
+    for i in range(0, n_signs):
+            word_length = random.randrange(3, 6, 1)
+            word = ""
+            for c in range(0, word_length):
+                word += random.choice(alphanumerical)
+            key_list.append(word)
+    
+    value_list = []
+    for i in range(0, n_signs):
+        word_length = random.randrange(3, 12, 1)
+        word = ""
+        for c in range(0, word_length):
+            word += random.choice(alphanumerical)
+        value_list.append(word)
 
     print("### CLUES USED: ")
     # We save the clues to clues.csv
