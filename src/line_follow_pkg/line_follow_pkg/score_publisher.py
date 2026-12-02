@@ -16,6 +16,14 @@ CLUE_TYPES = ["SIZE", "VICTIM", "CRIME", "TIME", "PLACE", "MOTIVE", "WEAPON", "B
 MIN_MATCH = 0.7               # how similar a read top word must be to a clue type (0-1) to count
 MIN_VOTES = 2                 # photos of a set that need to agree on an ID before publishing
 
+START_ID = 0                  # clue ID that starts the competition timer
+STOP_ID = -1                  # clue ID that stops it
+
+
+def timer_message(clue_id):
+  """'team,password,0,NA' starts the timer, 'team,password,-1,NA' stops it."""
+  return f"{TEAM_NAME},{TEAM_PASSWORD},{clue_id},NA"
+
 
 def index_to_char(index):
   return str(index - 26) if index >= 26 else chr(index + 65)
@@ -42,10 +50,11 @@ class ClueClassifier:
     self.model = keras.saving.load_model(model_path)
     self.published_ids = set()          # clue IDs already published, so we don't publish the same clue twice
     self.last_status = ""               # human-readable result of the last read_board call (for logging)
+    self.last_clue_id = None            # clue ID of the last message read_board returned (None if it returned None)
     self._lock = threading.Lock()
 
   def read_word(self, letters):
-    """letters: list of 56x40 uint8 crops; None = blank cell between two words -> a space."""
+    """letters: list of 56x40 uint8 crops; None = blank cell between words -> a space."""
     real = [l for l in letters if l is not None]
     if not real:
       return ""
@@ -72,6 +81,7 @@ class ClueClassifier:
     there is nothing to publish: unreadable photos, not enough agreement, or that clue ID was
     already published.
     """
+    self.last_clue_id = None
     reads = []                                              
     for p in photos:
       try:
@@ -102,5 +112,6 @@ class ClueClassifier:
         return None
       self.published_ids.add(clue_id)
 
+    self.last_clue_id = clue_id
     self.last_status = f"Clue ID {clue_id} ({CLUE_TYPES[clue_id - 1]}): '{value}' ({votes}/{len(photos)} photos)"
     return f"{TEAM_NAME},{TEAM_PASSWORD},{clue_id},{value}"

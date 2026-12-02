@@ -18,7 +18,7 @@ def blue_mask(frame):
     return mask
  
  
-def find_pedestrian(mask, min_area=300):
+def find_pedestrian(mask, min_area=3000):
     # returns (x_min, x_max, cx, y_min, y_max) of the largest blue blob, or None if no blob is found.
     contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     contours = [c for c in contours if cv2.contourArea(c) >= min_area]

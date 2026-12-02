@@ -20,7 +20,7 @@ from line_follow_pkg.pedestrian_detection import (
 from line_follow_pkg.motion_detection import CarPassTracker
 from line_follow_pkg.desert_line_detection import line_mask
 from line_follow_pkg.frame_detection import PhotoTaker
-from line_follow_pkg.score_publisher import ClueClassifier
+from line_follow_pkg.score_publisher import ClueClassifier, timer_message, START_ID, STOP_ID
 
 # states
 GO = 'GO'        # normal line following
@@ -74,7 +74,7 @@ CENTRE_TOLERANCE = 0.03      # |pink angle error| in radians below this counts a
 CENTRE_HOLD_FRAMES = 40      # must stay centred this many line camera frames in a row before stopping
 CENTRE_MAX_SEC = 15.0        # safety: stop after this long whatever happens
 FORWARD_SPEED = 0.8          # straight forward speed after centring
-FORWARD_SEC = 8.0            # how long to drive straight before HSV line following resumes
+FORWARD_SEC = 10.0            # how long to drive straight before HSV line following resumes
 
 # line following speed and steering (FINAL means it's after the second pink line)
 FINAL_BASE_SPEED = 1.0       # forward speed when centred on the lane, after the second pink line
@@ -85,12 +85,16 @@ SPEED_DROP_FRAC = 1.0        # how much of BASE_SPEED is lost at full error
 KP = 5.0                     # steering gain (regular)
 
 # clueboard photos
-CLUE_PHOTOS_PER_BOARD = 5    # photos taken of each clueboard
-CLUE_PHOTO_EVERY = 3         # take one photo every this many camera frames while the blue border is in view
+CLUE_PHOTOS_PER_BOARD = 9    # photos taken of each clueboard
+CLUE_PHOTO_EVERY = 2         # take one photo every this many camera frames while the blue border is in view
 CLUE_PHOTO_STATES = (GO, TURN, APPROACH, CENTRE, FORWARD)  # states where photos are taken (add STOP, WAIT, DONE to also take them while stopped)
 
 # neural network that reads the clueboard letters
-MODEL_PATH = "/home/fizzer/Downloads/hjv1.keras"
+MODEL_PATH = "/home/fizzer/Downloads/hjv2.keras"
+
+# competition timer: start message is sent once at the beginning, stop message after the last clue is published
+LAST_CLUE_ID = 8             # BANDIT: publishing this clue stops the timer
+TIMER_START_TRIES = 5        # wait up to this many seconds for the scorer to subscribe, then send the start message anyway
 
 
 class LineFollower(Node):
@@ -145,6 +149,12 @@ class LineFollower(Node):
         self.score_pub = self.create_publisher(String, '/score_tracker', 10)
         self.clue_executor = ThreadPoolExecutor(max_workers=1)
 
+        # competition timer (start message sent once, shortly after the node starts; stop message sent once)
+        self.timer_started = False
+        self.timer_stopped = False
+        self.start_attempts = 0
+        self.start_timer_handle = self.create_timer(1.0, self.start_timer_once)
+
         # simulation clock subscription
         self.clock_sub = self.create_subscription(Clock, '/clock', self.clock_callback, 10)
 
@@ -194,6 +204,31 @@ class LineFollower(Node):
         twist.angular.z = 0.0
         self.cmd_vel_pub.publish(twist)
 
+    def send_score_text(self, text):
+        msg = String()
+        msg.data = text
+        self.score_pub.publish(msg)
+        self.get_logger().info(f'Published to /score_tracker: "{text}"')
+
+    def start_timer_once(self):
+        # clue ID 0 starts the competition timer. Sent once; a message sent before the scorer has
+        # subscribed can be lost, so wait for a subscriber (give up waiting after TIMER_START_TRIES)
+        if self.timer_started:
+            return
+        self.start_attempts += 1
+        if self.score_pub.get_subscription_count() == 0 and self.start_attempts < TIMER_START_TRIES:
+            return
+        self.send_score_text(timer_message(START_ID))
+        self.timer_started = True
+        self.start_timer_handle.cancel()
+
+    def stop_timer_once(self):
+        # clue ID -1 stops the competition timer. Sent once, safe to call from anywhere
+        if self.timer_stopped:
+            return
+        self.send_score_text(timer_message(STOP_ID))
+        self.timer_stopped = True
+
     def set_state(self, new_state):
         self.get_logger().info(f'State: {self.state} -> {new_state}')
         self.state = new_state
@@ -234,6 +269,10 @@ class LineFollower(Node):
         msg.data = text
         self.score_pub.publish(msg)
         self.get_logger().info(f'Published to /score_tracker: "{text}" ({self.score_publisher.last_status})')
+
+        # last clue published: stop the competition timer (after the clue message, so order is kept)
+        if self.score_publisher.last_clue_id == LAST_CLUE_ID:
+            self.stop_timer_once()
 
     def back_left_callback(self, msg):
         self._process_clue_camera(msg, self.clue_photos_left, 'back_left')

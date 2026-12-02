@@ -145,10 +145,14 @@ def estimate_cell_count(zoomed_text):
             start = None
     if start is not None:
         runs.append((start, len(cols) - 1))
+    if len(runs) == 2:
+        return 2          # two separate glyphs = two characters
     if len(runs) < 3:
         return None
     centres = np.array([(a + b) / 2.0 for a, b in runs])
-    pitch = float(np.median(np.diff(centres)))
+    diffs = np.diff(centres)
+    diffs = diffs[diffs >= 0.5 * np.median(diffs)]
+    pitch = float(np.min(diffs))
     if pitch <= 1.0:
         return None
     return int(round((centres[-1] - centres[0]) / pitch)) + 1
