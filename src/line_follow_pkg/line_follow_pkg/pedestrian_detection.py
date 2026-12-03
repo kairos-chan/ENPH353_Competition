@@ -4,7 +4,7 @@ import cv2
 import numpy as np
  
 JEAN_LOW = (100, 60, 30)
-JEAN_HIGH = (130, 255, 200)
+JEAN_HIGH = (112, 255, 200)
  
  
 def blue_mask(frame):
@@ -18,7 +18,7 @@ def blue_mask(frame):
     return mask
  
  
-def find_pedestrian(mask, min_area=3000):
+def find_pedestrian(mask, min_area=1000):
     # returns (x_min, x_max, cx, y_min, y_max) of the largest blue blob, or None if no blob is found.
     contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     contours = [c for c in contours if cv2.contourArea(c) >= min_area]
@@ -30,7 +30,7 @@ def find_pedestrian(mask, min_area=3000):
     return x, x + w, x + w / 2.0, y, y + h
  
  
-def detect_pedestrian(frame, min_area=300):
+def detect_pedestrian(frame, min_area=1000):
     return find_pedestrian(blue_mask(frame), min_area)
  
  
